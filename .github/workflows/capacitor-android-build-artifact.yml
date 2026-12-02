@@ -1,0 +1,102 @@
+on:
+  workflow_call:
+    inputs:
+      version_name:
+        type: string
+        required: true
+        description: "Android app version name (e.g. 1.2.3)."
+      build_path:
+        type: string
+        required: false
+        default: dist
+        description: "Build output folder path."
+    secrets:
+      RELEASE_KEYSTORE:
+        required: true
+        description: "Base64-encoded Android signing keystore."
+      ANDROID_KEYSTORE_PASSWORD:
+        required: true
+        description: "Keystore password."
+      ANDROID_KEY_PASSWORD:
+        required: true
+        description: "Key password."
+      ANDROID_KEYSTORE_ALIAS:
+        required: true
+        description: "Keystore alias."
+      ANDROID_GOOGLE_SERVICE:
+        required: false
+        description: "Base64-encoded Firebase google-services.json."
+
+jobs:
+  build-android:
+    name: Build .ABB file and upload as Artifact
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: martn001/app-release-helpers/.github/actions/InstallNodeModules@main
+
+      - name: Download dist from artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.build_path }}
+          path: ./${{ inputs.build_path }}
+
+      - name: Capacitor sync & copy
+        run: |
+          set -e
+          npx cap sync android
+          npx cap copy android
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: "zulu"
+          java-version: 21
+
+      - name: Increase android version code
+        uses: martn001/advance-android-version-actions@v1.0.0
+        with:
+          gradlePath: android/app/build.gradle
+          versionCode: ${{ github.run_number }}
+          versionName: ${{ inputs.version_name }}
+
+      - name: Extract Google Service from env
+        env:
+          ANDROID_GOOGLE_SERVICE: ${{ secrets.ANDROID_GOOGLE_SERVICE }}
+        run: |
+          if [ -n "$ANDROID_GOOGLE_SERVICE" ]; then
+            echo "$ANDROID_GOOGLE_SERVICE" | base64 -d > android/app/google-services.json
+          else
+            echo "ANDROID_GOOGLE_SERVICE secret not set, skipping google-services.json creation"
+          fi
+
+      - name: Make gradlew executable
+        run: cd android && chmod +x ./gradlew
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build app bundle (with keystore)
+        env:
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RELEASE_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
+        run: |
+          set -euo pipefail
+          umask 077
+      
+          trap 'rm -f android/app/release.decrypted.jks' EXIT
+      
+          echo "$RELEASE_KEYSTORE" | base64 -d > android/app/release.decrypted.jks
+          
+          android/gradlew -p android bundleRelease
+
+      - name: Upload .aab file to artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: App.aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 1
+          overwrite: "true"

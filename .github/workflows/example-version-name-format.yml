@@ -1,0 +1,17 @@
+name: Example "VersionName format"
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        type: string
+        required: true
+        default: '1.1.X'
+        description: 'Version number in format x.y.z'
+
+jobs:
+  version-name_validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: martn001/app-release-helpers/.github/actions/ValidateVersionNameFormat@main
+        with:
+          version_name: ${{ inputs.version_name }}

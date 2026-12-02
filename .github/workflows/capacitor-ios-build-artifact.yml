@@ -1,0 +1,109 @@
+on:
+  workflow_call:
+    inputs:
+      version_name:
+        type: string
+        required: true
+        description: "iOS marketing version (e.g. 1.2.3)."
+      export_method:
+        type: string
+        required: false
+        default: "app-store"
+        description: "Xcode export method (app-store, ad-hoc, enterprise)."
+      build_path:
+        type: string
+        required: false
+        default: dist
+        description: "Build output folder path."
+    secrets:
+      DISTRIBUTION_CERTIFICATE_P12_BASE64:
+        required: true
+        description: "Base64-encoded Apple distribution .p12 cert."
+      DISTRIBUTION_CERTIFICATE_PASSWORD_P12:
+        required: true
+        description: "Password for .p12 certificate."
+      BUILD_PROVISION_PROFILE_BASE64:
+        required: true
+        description: "Base64-encoded iOS provisioning profile."
+      IOS_GOOGLE_SERVICE:
+        required: true
+        description: "Base64-encoded Firebase GoogleService plist."
+      IOS_TEAM_ID:
+        required: true
+        description: "Apple Developer Team ID."
+
+jobs:
+  build-ios:
+    runs-on: macos-26
+    name: Build .ipa file
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: martn001/app-release-helpers/.github/actions/PrepareSPM@main
+
+      - name: Download dist from artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.build_path }}
+          path: ./${{ inputs.build_path }}
+
+      - name: Select Xcode Version
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.2'
+
+      - name: Verify Xcode Version
+        run: |
+          ls /Applications
+          xcode-select -p
+          xcodebuild -showsdks
+          xcrun simctl list runtimes
+
+      - name: Capacitor sync & copy
+        run: |
+          set -e
+          npx cap sync ios
+          npx cap copy ios
+
+      - name: Bump iOS version
+        run: |
+          cd ios/App
+          agvtool new-marketing-version ${{ inputs.version_name }}
+          agvtool new-version -all ${{ github.run_number }}
+
+      - name: Extract Google Service from env
+        env:
+          IOS_GOOGLE_SERVICE: ${{ secrets.IOS_GOOGLE_SERVICE }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          if [ -n "$IOS_GOOGLE_SERVICE" ]; then
+            printf '%s' "$IOS_GOOGLE_SERVICE" | base64 --decode > ios/App/App/GoogleService-Info.plist
+          else
+            echo "IOS_GOOGLE_SERVICE not set, skipping GoogleService-Info.plist creation"
+          fi
+
+      - name: Build iOS App
+        uses: yukiarrr/ios-build-action@v1.13.0
+        with:
+          project-path: ./ios/App/App.xcodeproj
+          p12-base64: ${{ secrets.DISTRIBUTION_CERTIFICATE_P12_BASE64 }}
+          certificate-password: ${{ secrets.DISTRIBUTION_CERTIFICATE_PASSWORD_P12 }}
+          mobileprovision-base64: ${{ secrets.BUILD_PROVISION_PROFILE_BASE64 }}
+          code-signing-identity: Apple Distribution
+          team-id: ${{ secrets.IOS_TEAM_ID }}
+          export-method: ${{ inputs.export_method }}
+
+      - name: Cleanup iOS generated files
+        if: always()
+        run: |
+          rm -f ios/App/App/GoogleService-Info.plist
+
+      - name: Upload .ipa file to artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: App.ipa
+          path: output.ipa
+          retention-days: 1
+          overwrite: "true"

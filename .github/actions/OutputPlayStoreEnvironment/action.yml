@@ -1,0 +1,50 @@
+name: Resolve Play Store Environment
+
+description: Validates and resolves Play Store environment input
+
+inputs:
+  environment:
+    description: Selected Play Store environment
+    required: true
+
+outputs:
+  play_store_environment:
+    description: Resolved Play Store environment value
+    value: ${{ steps.resolve.outputs.environment }}
+
+runs:
+  using: composite
+
+  steps:
+    - name: Resolve environment
+      id: resolve
+      shell: bash
+      run: |
+        case "${{ inputs.environment }}" in
+          "Interne testen")
+            ENVIRONMENT="internal"
+            ;;
+          "Gesloten testen")
+            ENVIRONMENT="alpha"
+            ;;
+          "Open testen")
+            ENVIRONMENT="beta"
+            ;;
+          "🚨 PRODUCTIE (Directe release naar Play Store)")
+            ENVIRONMENT="production"
+            ;;
+          *)
+            echo "❌ Invalid environment: '${{ inputs.environment }}'"
+            exit 1
+            ;;
+        esac
+
+        echo "environment=$ENVIRONMENT" >> "$GITHUB_OUTPUT"
+
+    - name: Summary
+      shell: bash
+      run: |
+        echo "## Play Store environment" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "**Selected:** ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
+        echo "**Resolved:** ${{ steps.resolve.outputs.environment }}" >> $GITHUB_STEP_SUMMARY

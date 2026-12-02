@@ -1,0 +1,37 @@
+name: Upload .ipa artifact to Firebase
+
+on:
+  workflow_call:
+    inputs:
+      release_notes:
+        type: string
+        required: false
+      test_group:
+        type: string
+        required: false
+        default: test-ios-environment
+    secrets:
+      FIREBASE_APP_ID:
+        required: true
+      PLAY_STORE_CREDENTIAL_FILE_JSON:
+        required: true
+
+jobs:
+  upload-artifact:
+    name: Distribute .ipa file to Firebase
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: App.ipa
+
+      - name: Upload Artifact to Firebase App Distribution
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: ${{ secrets.FIREBASE_APP_ID }}
+          serviceCredentialsFileContent: ${{ secrets.PLAY_STORE_CREDENTIAL_FILE_JSON }}
+          groups: ${{ inputs.test_group }}
+          file: output.ipa
+          releaseNotes: ${{ inputs.release_notes }}

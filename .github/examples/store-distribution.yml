@@ -1,0 +1,106 @@
+name: Distribute app to Play Store & Testflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        description: Release environment (Play Store)
+        default: Interne testen
+        options:
+          - Interne testen
+          - Gesloten testen
+          - Open testen
+          - 🚨 PRODUCTIE (Directe release naar Play Store)
+      version_name:
+        type: string
+        required: true
+        default: '1.1.X'
+        description: 'Version number in format x.y.z'
+      can_android:
+        type: boolean
+        description: Distribute to Android
+        default: true
+      can_ios:
+        type: boolean
+        description: Distribute to iOS
+        default: true
+
+jobs:
+  validate-user-input:
+    runs-on: ubuntu-latest
+    outputs:
+      play_store_environment: ${{ steps.environment.outputs.play_store_environment }}
+    steps:
+      - uses: martn001/app-release-helpers/.github/actions/InputSummary@main
+        with:
+          environment: ${{ inputs.environment }}
+          version_name: ${{ inputs.version_name }}
+          can_android: ${{ inputs.can_android }}
+          can_ios: ${{ inputs.can_ios }}
+
+      - uses: martn001/app-release-helpers/.github/actions/ValidateVersionNameFormat@main
+        with:
+          version_name: ${{ inputs.version_name }}
+
+      - name: Resolve Play Store environment
+        if: ${{ inputs.can_android }}
+        id: environment
+        uses: martn001/app-release-helpers/.github/actions/OutputPlayStoreEnvironment@main
+        with:
+          environment: ${{ inputs.environment }}
+
+  build-release:
+    uses: ./.github/workflows/initial-build-app.yml
+    with:
+      environment: production
+      root_api: ${{ vars.VITE_ROOT_API_PROD }}
+    secrets:
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+
+  build-android-artifact:
+    if: ${{ inputs.can_android }}
+    uses: martn001/app-release-helpers/.github/workflows/capacitor-android-build-artifact.yml@main
+    needs: [validate-user-input, build-release]
+    secrets:
+      RELEASE_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64  }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD  }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS  }}
+      ANDROID_GOOGLE_SERVICE: ${{ secrets.ANDROID_GOOGLE_SERVICE_JSON_BASE64  }}
+    with:
+      version_name: ${{ inputs.version_name }}
+
+  build-ios-artifact:
+    if: ${{ inputs.can_ios }}
+    uses: martn001/app-release-helpers/.github/workflows/capacitor-ios-build-artifact.yml@main
+    needs: [validate-user-input, build-release]
+    secrets:
+      DISTRIBUTION_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_BUILD_CERTIFICATE_P12_BASE64 }}
+      DISTRIBUTION_CERTIFICATE_PASSWORD_P12: ${{ secrets.IOS_BUILD_CERTIFICATE_P12_PASSWORD }}
+      BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_BUILD_PROVISION_PROFILE_BASE64 }}
+      IOS_GOOGLE_SERVICE: ${{ secrets.IOS_GOOGLE_SERVICE_PLIST_BASE64 }}
+      IOS_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    with:
+      version_name: ${{ inputs.version_name }}
+      export_method: "app-store"
+
+  distribute-android-artifact:
+    if: ${{ inputs.can_android }}
+    uses: martn001/app-release-helpers/.github/workflows/upload-android-artifact-to-play-store.yml@main
+    needs: [validate-user-input, build-android-artifact]
+    with:
+      environment: "${{ needs.validate-user-input.outputs.play_store_environment }}"
+      app_bundle_name: nl.foldingtrailer.app
+    secrets:
+      PLAY_STORE_CREDENTIAL_FILE_JSON: ${{ secrets.KC_PLAY_STORE_CREDENTIAL_FILE_JSON }}
+
+  distribute-ios-artifact:
+    if: ${{ inputs.can_ios }}
+    uses: martn001/app-release-helpers/.github/workflows/upload-ios-artifact-to-testflight.yml@main
+    needs: build-ios-artifact
+    secrets:
+      APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.KC_APP_STORE_CONNECT_API_KEY_ID }}
+      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.KC_APP_STORE_CONNECT_API_KEY_BASE64 }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.KC_APP_STORE_CONNECT_ISSUER_ID }}

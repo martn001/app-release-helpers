@@ -1,0 +1,21 @@
+name: Validate version name format
+
+description: Fails fast if version name is incorrect
+
+inputs:
+  version_name:
+    required: true
+    description: 'Version number in format x.y.z'
+
+runs:
+  using: "composite"
+  steps:
+    - name: Check version_name format
+      shell: bash
+      run: |
+        if [[ ! "${{ inputs.version_name }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "❌ Invalid version format. Expected format: x.y.z (e.g. 1.2.3)"
+          exit 1
+        else
+          echo "✅ version_name is valid"
+        fi

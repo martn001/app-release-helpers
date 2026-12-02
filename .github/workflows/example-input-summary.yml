@@ -1,0 +1,20 @@
+name: Example "Input summary"
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        type: string
+        required: true
+        description: 'Release Notes'
+      can_android:
+        type: boolean
+        description: Distribute to Android
+
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: martn001/app-release-helpers/.github/actions/InputSummary@main
+        with:
+          release_notes: ${{ inputs.release_notes }}
+          can_android: ${{ inputs.can_android }}

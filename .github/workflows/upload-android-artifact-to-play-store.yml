@@ -1,0 +1,34 @@
+name: Upload .aab artifact to Play Store
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+        default: internal
+      app_bundle_name:
+        type: string
+        required: true
+    secrets:
+      PLAY_STORE_CREDENTIAL_FILE_JSON:
+        required: true
+
+jobs:
+  upload-artifact:
+    name: Distribute .aab file to Play Store
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: App.aab
+
+      - name: Upload Artifact to Play Store
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_CREDENTIAL_FILE_JSON }}
+          packageName: ${{ inputs.app_bundle_name }}
+          releaseFiles: app-release.aab
+          tracks: ${{ inputs.environment }}

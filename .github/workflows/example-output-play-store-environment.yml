@@ -1,0 +1,39 @@
+name: Example "Output Play Store Environment"
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        description: Release environment (Play Store)
+        default: Interne testen
+        options:
+          - Interne testen
+          - Gesloten testen
+          - Open testen
+          - 🚨 PRODUCTIE (Directe release naar Play Store)
+      can_android:
+        type: boolean
+        description: Distribute to Android
+        default: true
+jobs:
+  validate-user-input:
+    runs-on: ubuntu-latest
+    outputs:
+      play_store_environment: ${{ steps.environment.outputs.play_store_environment }}
+    steps:
+      - name: Resolve Play Store environment
+        if: ${{ inputs.can_android }}
+        id: environment
+        uses: martn001/app-release-helpers/.github/actions/OutputPlayStoreEnvironment@main
+        with:
+          environment: ${{ inputs.environment }}
+
+  log-example-output:
+    if: ${{ inputs.can_android }}
+    needs: validate-user-input
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show output
+        run: |
+          echo "Resolved environment:"
+          echo "${{ needs.validate-user-input.outputs.play_store_environment }}"

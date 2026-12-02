@@ -1,0 +1,35 @@
+name: Input summary
+description: Write all inputs into Github Summary
+
+inputs:
+  environment:
+    required: false
+    description: Release environment (Play Store)
+  release_notes:
+    required: false
+    description: 'Release Notes'
+  version_name:
+    required: false
+    description: 'Version number in format x.y.z'
+  can_android:
+    required: false
+    description: Distribute to Android
+  can_ios:
+    required: false
+    description: Distribute to iOS
+
+runs:
+  using: "composite"
+  steps:
+    - name: Input summary v1
+      shell: bash
+      env:
+        INPUTS_JSON: ${{ toJSON(inputs) }}
+      run: |
+        echo "## Workflow input summary" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        
+        echo "$INPUTS_JSON" | jq -r '
+          to_entries[]
+          | "**\(.key):** \(.value)"
+        ' >> $GITHUB_STEP_SUMMARY

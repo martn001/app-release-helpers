@@ -1,0 +1,24 @@
+name: Install iOS dependencies (SPM)
+description: Setup iOS project without CocoaPods
+
+runs:
+  using: "composite"
+  steps:
+    - uses: martn001/app-release-helpers/.github/actions/InstallNodeModules@main
+
+    - name: Cache Swift Package Manager
+      id: cached-spm
+      uses: actions/cache@v5
+      with:
+        path: |
+          ~/Library/Caches/org.swift.swiftpm
+          ~/.swiftpm
+        key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
+
+    - name: Resolve Swift packages
+      if: steps.cached-spm.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cd ios/App
+
+        xcodebuild -resolvePackageDependencies
